@@ -1,0 +1,162 @@
+// schema.prisma
+datasource db {
+  provider = "postgresql"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model Customer {
+  userId    String   @id @default(uuid())
+  name      String
+  phone     String
+  email     String   @unique
+  password  String
+  createdAt DateTime @default(now())
+  
+  addresses     Address[]
+  carts         Cart[]
+  orders        Order[]
+  notifications Notification[]
+}
+
+model Address {
+  addressId   String   @id @default(uuid())
+  customerId  String
+  city        String
+  state       String
+  street      String
+  pincode     String
+  coordinates String?
+
+  customer    Customer @relation(fields: [customerId], references: [userId])
+}
+
+model Seller {
+  sellerId  String   @id @default(uuid())
+  shopName  String
+  email     String   @unique
+  password  String
+  phone     String
+  address   String
+  status    String   @default("ACTIVE")
+  rating    Float    @default(0.0)
+
+  coordinates       String?
+  bankName          String?
+  accountNumber     String?
+  accountHolderName String?
+
+  products   Product[]
+  orderItems OrderItem[]
+}
+
+model Rider {
+  riderId         String   @id @default(uuid())
+  name            String
+  phone           String
+  email           String   @unique
+  password        String
+  isOnline        Boolean  @default(false)
+  currentLocation String?
+  fcmToken        String?
+
+  assignments DeliveryAssignment[]
+}
+
+model Product {
+  productId   String   @id @default(uuid())
+  sellerId    String
+  name        String
+  description String?
+  price       Float
+  category    String
+  isAvailable Boolean  @default(true)
+
+  seller      Seller     @relation(fields: [sellerId], references: [sellerId])
+  cartItems   CartItem[]
+  orderItems  OrderItem[]
+}
+
+model Cart {
+  cartId      String   @id @default(uuid())
+  customerId  String   @unique
+  updatedAt   DateTime @updatedAt
+
+  customer    Customer   @relation(fields: [customerId], references: [userId])
+  items       CartItem[]
+}
+
+model CartItem {
+  cartItemId    String   @id @default(uuid())
+  cartId        String
+  productId     String
+  quantity      Int
+  priceSnapshot Float
+
+  cart          Cart     @relation(fields: [cartId], references: [cartId])
+  product       Product  @relation(fields: [productId], references: [productId])
+}
+
+model Order {
+  orderId         String   @id @default(uuid())
+  customerId      String
+  status          String
+  totalAmount     Float
+  deliveryAddress String
+  paymentStatus   String
+  createdAt       DateTime @default(now())
+
+  customer        Customer             @relation(fields: [customerId], references: [userId])
+  items           OrderItem[]
+  payment         Payment?
+  assignment      DeliveryAssignment?
+}
+
+model OrderItem {
+  orderItemId String  @id @default(uuid())
+  orderId     String
+  productId   String
+  quantity    Int
+  sellerId    String
+  finalPrice  Float
+
+  order       Order   @relation(fields: [orderId], references: [orderId])
+  seller      Seller  @relation(fields: [sellerId], references: [sellerId])
+  product     Product @relation(fields: [productId], references: [productId])
+}
+
+model Payment {
+  paymentId      String   @id @default(uuid())
+  orderId        String   @unique
+  method         String
+  status         String
+  amount         Float
+  transactionRef String?
+  createdAt      DateTime @default(now())
+
+  order          Order    @relation(fields: [orderId], references: [orderId])
+}
+
+model DeliveryAssignment {
+  assignmentId String   @id @default(uuid())
+  orderId      String   @unique
+  riderId      String
+  status       String
+  assignedAt   DateTime @default(now())
+
+  order        Order    @relation(fields: [orderId], references: [orderId])
+  rider        Rider    @relation(fields: [riderId], references: [riderId])
+}
+
+model Notification {
+  notificationId String   @id @default(uuid())
+  userId         String
+  type           String
+  message        String
+  isRead         Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  customer       Customer @relation(fields: [userId], references: [userId])
+}
