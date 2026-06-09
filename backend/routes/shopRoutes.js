@@ -84,6 +84,37 @@ router.post('/', requireAuth, async (req, res) => {
   }
 });
 
+// Update shop GPS coordinates (for rider map pickup point)
+router.put('/coordinates', requireAuth, async (req, res) => {
+  try {
+    const { id, role } = req.user;
+    if (role !== 'seller') return res.status(403).json({ error: 'Only sellers can update shop coordinates' });
+
+    const { coordinates } = req.body;
+    if (!coordinates) return res.status(400).json({ error: 'coordinates is required' });
+
+    // Validate "lat,lng" format
+    const coordPattern = /^-?\d+(\.\d+)?,-?\d+(\.\d+)?$/;
+    if (!coordPattern.test(coordinates.trim())) {
+      return res.status(400).json({ error: 'Invalid coordinate format. Expected: latitude,longitude.' });
+    }
+
+    const { data: shop, error } = await supabase
+      .from('shops')
+      .update({ coordinates: coordinates.trim() })
+      .eq('seller_id', id)
+      .select('id, coordinates')
+      .single();
+
+    if (error) throw error;
+
+    res.json({ message: 'Shop coordinates updated successfully', coordinates: shop.coordinates });
+  } catch (error) {
+    console.error('Error updating shop coordinates:', error);
+    res.status(500).json({ error: 'Failed to update shop coordinates' });
+  }
+});
+
 // Update bank details for payouts (FR-S-08)
 router.put('/bank-details', requireAuth, async (req, res) => {
   try {

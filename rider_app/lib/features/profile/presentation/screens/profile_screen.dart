@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:rider_app/features/profile/presentation/providers/rider_profile_provider.dart';
 import 'package:rider_app/features/assignments/presentation/providers/assignments_provider.dart';
 import 'package:rider_app/features/auth/presentation/providers/auth_provider.dart';
@@ -17,17 +18,38 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   final _ifscController = TextEditingController();
 
   @override
+  void initState() {
+    super.initState();
+    _loadBankDetails();
+  }
+
+  Future<void> _loadBankDetails() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (mounted) {
+      setState(() {
+        _bankAccountController.text = prefs.getString('bank_account') ?? '';
+        _ifscController.text = prefs.getString('bank_ifsc') ?? '';
+      });
+    }
+  }
+
+  @override
   void dispose() {
     _bankAccountController.dispose();
     _ifscController.dispose();
     super.dispose();
   }
 
-  void _saveBankDetails() {
-    // In a real app, this would send the data to the backend
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Bank details saved successfully!')),
-    );
+  Future<void> _saveBankDetails() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('bank_account', _bankAccountController.text.trim());
+    await prefs.setString('bank_ifsc', _ifscController.text.trim());
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Bank details saved successfully!')),
+      );
+    }
   }
 
   @override
@@ -63,7 +85,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     CircleAvatar(
                       radius: 40,
                       backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-                      child: const Icon(Icons.person, size: 40, color: Colors.teal),
+                      child: const Icon(Icons.person, size: 40, color: Colors.green),
                     ),
                     const SizedBox(width: 24),
                     Expanded(
@@ -77,6 +99,26 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 32),
+
+                // Wallet Card
+                Card(
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    side: BorderSide(color: Colors.grey.shade200),
+                  ),
+                  child: ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: Colors.green.shade50,
+                      child: const Icon(Icons.account_balance_wallet, color: Colors.green),
+                    ),
+                    title: const Text('My Wallet & Payouts', style: TextStyle(fontWeight: FontWeight.bold)),
+                    subtitle: const Text('View available earnings and withdraw funds.'),
+                    trailing: const Icon(Icons.arrow_forward_ios, size: 16, color: Colors.grey),
+                    onTap: () => context.push('/wallet'),
+                  ),
                 ),
                 const SizedBox(height: 32),
                 
@@ -104,7 +146,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(backgroundColor: Colors.teal, foregroundColor: Colors.white),
+                    style: ElevatedButton.styleFrom(backgroundColor: Colors.green, foregroundColor: Colors.white),
                     onPressed: _saveBankDetails,
                     child: const Text('Save Bank Details'),
                   ),

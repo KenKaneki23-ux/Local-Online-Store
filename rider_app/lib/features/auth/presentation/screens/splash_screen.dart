@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:rider_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:rider_app/features/auth/data/auth_repository.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {
@@ -20,9 +19,10 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
 
   Future<void> _checkAuth() async {
     await Future.delayed(const Duration(seconds: 2));
-    if (!mounted) return;
+    if (!context.mounted) return;
     
     final isLoggedIn = await ref.read(authRepositoryProvider).isLoggedIn();
+    if (!context.mounted) return;
     if (isLoggedIn) {
       context.go('/home');
     } else {

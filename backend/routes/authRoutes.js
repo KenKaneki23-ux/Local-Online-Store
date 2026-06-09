@@ -68,7 +68,12 @@ router.post('/signup', async (req, res) => {
     );
 
     const { password_hash: _, ...profile } = newUser;
-    res.status(201).json({ message: 'User created successfully', token, profile, role: normalizedRole });
+    res.status(201).json({
+      message: 'User created successfully',
+      token,
+      profile: { ...profile, name: profile.full_name },
+      role: normalizedRole
+    });
   } catch (error) {
     console.error('Signup error:', error);
     res.status(500).json({ error: 'Failed to create user: ' + error.message });
@@ -106,6 +111,7 @@ router.post('/login', async (req, res) => {
     );
 
     const { password_hash: _, ...profile } = user;
+    const responseProfile = { ...profile, name: profile.full_name };
 
     // For sellers, also fetch shop data
     if (user.role === 'seller') {
@@ -114,10 +120,15 @@ router.post('/login', async (req, res) => {
         .select('*')
         .eq('seller_id', user.id)
         .maybeSingle();
-      return res.json({ message: 'Login successful', token, profile: { ...profile, shop }, role: user.role });
+      return res.json({
+        message: 'Login successful',
+        token,
+        profile: { ...responseProfile, shop },
+        role: user.role
+      });
     }
 
-    res.json({ message: 'Login successful', token, profile, role: user.role });
+    res.json({ message: 'Login successful', token, profile: responseProfile, role: user.role });
   } catch (error) {
     console.error('Login error:', error);
     res.status(500).json({ error: 'Failed to login' });
@@ -140,6 +151,7 @@ router.get('/me', requireAuth, async (req, res) => {
     }
 
     const { password_hash: _, ...profile } = user;
+    const responseProfile = { ...profile, name: profile.full_name };
 
     // For sellers, merge shop data into profile
     if (role === 'seller') {
@@ -150,7 +162,7 @@ router.get('/me', requireAuth, async (req, res) => {
         .maybeSingle();
 
       const merged = {
-        ...profile,
+        ...responseProfile,
         sellerId: id,
         shopId: shop?.id,
         shopName: shop?.name,
@@ -165,7 +177,7 @@ router.get('/me', requireAuth, async (req, res) => {
       return res.json({ role, profile: merged });
     }
 
-    res.json({ role, profile });
+    res.json({ role, profile: responseProfile });
   } catch (error) {
     console.error('Error fetching profile:', error);
     res.status(500).json({ error: 'Failed to fetch user profile' });

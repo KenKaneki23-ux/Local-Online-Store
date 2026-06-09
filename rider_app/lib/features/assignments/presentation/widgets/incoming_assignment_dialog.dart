@@ -86,7 +86,7 @@ class _IncomingAssignmentDialogState extends ConsumerState<IncomingAssignmentDia
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.delivery_dining, size: 64, color: Colors.teal),
+            const Icon(Icons.delivery_dining, size: 64, color: Colors.green),
             const SizedBox(height: 16),
             const Text(
               'New Delivery Request!',

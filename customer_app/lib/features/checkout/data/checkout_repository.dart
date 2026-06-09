@@ -13,12 +13,21 @@ class CheckoutRepository {
     required List<Map<String, dynamic>> items,
     required double totalAmount,
     required String deliveryAddress,
+    String? deliveryCoordinates, // "lat,lng" from device GPS, optional
   }) async {
-    final response = await _apiClient.post('/orders', {
+    final body = <String, dynamic>{
       'items': items,
       'totalAmount': totalAmount,
       'deliveryAddress': deliveryAddress,
-    });
+    };
+
+    // Include GPS coordinates if available so the backend can store them
+    // directly in orders.delivery_location (avoids Nominatim geocoding)
+    if (deliveryCoordinates != null) {
+      body['deliveryCoordinates'] = deliveryCoordinates;
+    }
+
+    final response = await _apiClient.post('/orders', body);
 
     if (response.statusCode >= 300) {
       try {
@@ -30,6 +39,6 @@ class CheckoutRepository {
     }
 
     final data = jsonDecode(response.body);
-    return data['order']['orderId'];
+    return data['order']['id'] ?? data['order']['orderId'];
   }
 }

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:seller_app/core/api_client.dart';
 import 'package:seller_app/features/auth/presentation/providers/user_provider.dart';
@@ -67,12 +68,33 @@ class ShopProfileScreen extends ConsumerWidget {
               _buildInfoCard(
                 context,
                 title: 'Shop Location',
+                trailing: TextButton.icon(
+                  onPressed: () => _setShopLocation(context, ref),
+                  icon: const Icon(Icons.my_location, size: 16),
+                  label: const Text('Set GPS'),
+                ),
                 children: [
                   _buildInfoRow(
                       Icons.location_on_outlined, 'Address', user['address'] ?? 'N/A'),
                   if (user['coordinates'] != null)
                     _buildInfoRow(
-                        Icons.gps_fixed, 'GPS Coordinates', user['coordinates']),
+                        Icons.gps_fixed, 'GPS Coordinates', user['coordinates'])
+                  else
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.warning_amber, size: 20, color: Colors.orange),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              'GPS coordinates not set. Riders won\'t be able to navigate to your shop.',
+                              style: TextStyle(color: Colors.orange.shade700, fontSize: 13),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                 ],
               ),
               const SizedBox(height: 16),
@@ -174,6 +196,88 @@ class ShopProfileScreen extends ConsumerWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _setShopLocation(BuildContext context, WidgetRef ref) async {
+    // Check location service
+    bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    if (!serviceEnabled) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Location services are disabled. Please enable them in settings.')),
+        );
+      }
+      return;
+    }
+
+    // Check/request permission
+    LocationPermission permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+      if (permission == LocationPermission.denied) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Location permission denied.')),
+          );
+        }
+        return;
+      }
+    }
+    if (permission == LocationPermission.deniedForever) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Location permission permanently denied. Enable it in app settings.')),
+        );
+        await Geolocator.openAppSettings();
+      }
+      return;
+    }
+
+    // Show loading
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Row(
+            children: [
+              SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2)),
+              SizedBox(width: 12),
+              Text('Getting your location...'),
+            ],
+          ),
+          duration: Duration(seconds: 10),
+        ),
+      );
+    }
+
+    try {
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
+      );
+      final coordinates = '${position.latitude},${position.longitude}';
+
+      final apiClient = ref.read(apiClientProvider);
+      final response = await apiClient.put('/shops/coordinates', {'coordinates': coordinates});
+
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        if (response.statusCode == 200) {
+          ref.invalidate(userProfileProvider);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Shop location set to $coordinates')),
+          );
+        } else {
+          final body = jsonDecode(response.body);
+          throw Exception(body['error'] ?? 'Failed to save coordinates');
+        }
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error: $e')),
+        );
+      }
+    }
   }
 
   void _showBankDetailsSheet(

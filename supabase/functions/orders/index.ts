@@ -36,13 +36,13 @@ function decodeTokenSafe(authHeader: string | null) {
     
     const payload = JSON.parse(atob(base64))
     return payload
-  } catch (e) {
+  } catch (e: any) {
     console.error('[AUTH] Token decode error:', e.message)
     return null
   }
 }
 
-serve(async (req) => {
+serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders })
   }
@@ -53,7 +53,6 @@ serve(async (req) => {
     const ordersIndex = segments.indexOf('orders')
     
     // Support both /orders/:id/:action AND /orders/:action (with ID in body/elsewhere if needed)
-    // For /orders/:id/:action, id is at ordersIndex + 1, action is at ordersIndex + 2
     const orderId = ordersIndex !== -1 && segments.length > ordersIndex + 1 ? segments[ordersIndex + 1] : null
     const action = ordersIndex !== -1 && segments.length > ordersIndex + 2 ? segments[ordersIndex + 2] : null
 
@@ -74,12 +73,36 @@ serve(async (req) => {
     }
     const { sub: userId, role } = payload
     console.log(`[REQUEST] ${req.method} ${url.pathname} | Role: ${role} | User: ${userId}`)
-    console.log(`[PATH] segments: ${JSON.stringify(segments)}, ordersIndex: ${ordersIndex}, orderId: ${orderId}, action: ${action}`)
 
-    const orderSelectQuery = '*, order_items(*, products(name)), delivery_assignments(*), customer:customer_id(full_name, phone)'
+    const orderSelectQuery = '*, order_items(*, products(name)), delivery_assignments(*, users!delivery_assignments_rider_id_fkey(full_name, phone)), customer:customer_id(full_name, phone), shops(id, name, coordinates)'
 
     const formatOrder = (order: any) => {
       if (!order) return null
+
+      let deliveryCoordinates = null
+      if (order.delivery_location) {
+        try {
+          if (typeof order.delivery_location === 'string' && order.delivery_location.startsWith('POINT')) {
+            const match = order.delivery_location.match(/POINT\(([-\d.]+)\s+([-\d.]+)\)/)
+            if (match) {
+              const lng = parseFloat(match[1])
+              const lat = parseFloat(match[2])
+              deliveryCoordinates = `${lat},${lng}`
+            }
+          } else {
+            const geo = typeof order.delivery_location === 'string'
+              ? JSON.parse(order.delivery_location)
+              : order.delivery_location
+            if (geo?.coordinates?.length === 2) {
+              const [lng, lat] = geo.coordinates
+              deliveryCoordinates = `${lat},${lng}`
+            }
+          }
+        } catch (e) {
+          console.error('[ORDER] Error parsing delivery_location:', e)
+        }
+      }
+
       return {
         ...order,
         orderId: order.id,
@@ -106,7 +129,18 @@ serve(async (req) => {
         } : null),
         status: (order.status || '').toUpperCase(),
         assignmentId: order.delivery_assignments?.[0]?.id,
-        pickupAddress: 'Store', // In a real app, this would come from the shop's address
+        assignment: order.delivery_assignments?.[0] ? {
+          id: order.delivery_assignments[0].id,
+          status: order.delivery_assignments[0].status,
+          rider: order.delivery_assignments[0].users ? {
+            name: order.delivery_assignments[0].users.full_name || order.delivery_assignments[0].users.name,
+            phone: order.delivery_assignments[0].users.phone
+          } : null
+        } : null,
+        shopName: order.shops?.name || null,
+        shopCoordinates: order.shops?.coordinates || null,
+        deliveryCoordinates: deliveryCoordinates,
+        pickupAddress: 'Store',
         dropoffAddress: order.delivery_address || order.deliveryAddress
       }
     }
@@ -114,7 +148,7 @@ serve(async (req) => {
     if (req.method === 'POST' && !orderId) {
       // Create Order
       const body = await req.json()
-      const { items, totalAmount, total_amount, deliveryAddress, delivery_address, shopId: topShopId } = body
+      const { items, totalAmount, total_amount, deliveryAddress, delivery_address, shopId: topShopId, deliveryCoordinates } = body
       console.log('Placing order for user:', userId, 'Payload:', JSON.stringify(body))
 
       const finalTotal = totalAmount || total_amount
@@ -143,18 +177,54 @@ serve(async (req) => {
         }
       }
 
-      console.log(`[ORDER_CREATE] Final shopId: ${finalShopId}, Total: ${finalTotal}, Address: ${finalAddress}`)
+      console.log(`[ORDER_CREATE] Final shopId: ${finalShopId}, Total: ${finalTotal}, Address: ${finalAddress}, Coordinates: ${deliveryCoordinates}`)
+
+      const orderInsertData: any = {
+        customer_id: userId,
+        status: 'pending',
+        total_amount: finalTotal,
+        delivery_address: finalAddress,
+        shop_id: finalShopId,
+        payment_status: 'pending'
+      }
+
+      let lat: number | null = null
+      let lng: number | null = null
+
+      if (deliveryCoordinates) {
+        const parts = deliveryCoordinates.split(',')
+        if (parts.length === 2) {
+          lat = parseFloat(parts[0])
+          lng = parseFloat(parts[1])
+        }
+      }
+
+      // Fallback: Geocode the address using Google Geocoding API if coordinates are missing
+      if ((lat === null || lng === null || isNaN(lat) || isNaN(lng)) && finalAddress) {
+        try {
+          const GOOGLE_MAPS_API_KEY = Deno.env.get('GOOGLE_MAPS_API_KEY') ?? 'AIzaSyDIYQGGC76c29GRg7eBbCxPcvzjeb78GUE'
+          const geocodeRes = await fetch(`https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(finalAddress)}&key=${GOOGLE_MAPS_API_KEY}`)
+          const geocodeData = await geocodeRes.json()
+          if (geocodeData.status === 'OK' && geocodeData.results?.[0]?.geometry?.location) {
+            const loc = geocodeData.results[0].geometry.location
+            lat = loc.lat
+            lng = loc.lng
+            console.log(`[ORDER_CREATE] Geocoded customer address "${finalAddress}" to: ${lat},${lng}`)
+          } else {
+            console.warn(`[ORDER_CREATE] Geocoding failed: ${geocodeData.status}`)
+          }
+        } catch (err) {
+          console.error('[ORDER_CREATE] Geocoding exception:', err)
+        }
+      }
+
+      if (lat !== null && lng !== null && !isNaN(lat) && !isNaN(lng)) {
+        orderInsertData.delivery_location = `POINT(${lng} ${lat})`
+      }
 
       const { data: order, error: orderError } = await supabaseClient
         .from('orders')
-        .insert({
-          customer_id: userId,
-          status: 'pending',
-          total_amount: finalTotal,
-          delivery_address: finalAddress,
-          shop_id: finalShopId,
-          payment_status: 'pending'
-        })
+        .insert(orderInsertData)
         .select()
         .single()
 
@@ -264,10 +334,69 @@ serve(async (req) => {
       }
     }
 
+    async function assignRider(orderId: string) {
+      console.log(`[ASSIGNMENT] Triggering rider assignment for order: ${orderId}`)
+      const { data: onlineRiders } = await supabaseClient
+        .from('rider_profiles')
+        .select('rider_id')
+        .eq('is_online', true)
+
+      let selectedRiderId = null;
+
+      if (onlineRiders && onlineRiders.length > 0) {
+        // Find the first online rider who has NO active assignments
+        for (const rider of onlineRiders) {
+          const { data: activeAssignments } = await supabaseClient
+            .from('delivery_assignments')
+            .select('id')
+            .eq('rider_id', rider.rider_id)
+            .in('status', ['assigned', 'accepted', 'picked', 'in_transit'])
+            .limit(1)
+            
+          if (!activeAssignments || activeAssignments.length === 0) {
+            selectedRiderId = rider.rider_id;
+            break;
+          }
+        }
+      }
+
+      if (selectedRiderId) {
+        console.log(`[ASSIGNMENT] Found available online rider: ${selectedRiderId} for order: ${orderId}`)
+        
+        const { error: assignError } = await supabaseClient.from('delivery_assignments').insert({
+          order_id: orderId,
+          rider_id: selectedRiderId,
+          status: 'assigned',
+          accept_deadline: new Date(Date.now() + 20 * 1000).toISOString()
+        })
+        
+        if (assignError) console.error('[ASSIGNMENT] Error inserting delivery_assignment:', assignError)
+
+        const { error: orderUpdateErr } = await supabaseClient.from('orders').update({ 
+          rider_id: selectedRiderId
+        }).eq('id', orderId)
+        
+        if (orderUpdateErr) console.error('[ASSIGNMENT] Error updating order rider_id:', orderUpdateErr)
+        else {
+          console.log(`[ASSIGNMENT] Successfully assigned order ${orderId} to rider ${selectedRiderId}`)
+        }
+
+        await sendPushNotification(
+          selectedRiderId,
+          'New Delivery Assignment',
+          'You have a new delivery request. Accept it within 20 seconds!',
+          { type: 'NEW_ORDER_ASSIGNMENT', orderId }
+        )
+      } else {
+        // Leave status as accepted, just log that no rider is available right now
+        console.log(`[ASSIGNMENT] Order ${orderId} remains accepted, but no available rider found right now.`)
+      }
+    }
+
     if (req.method === 'PUT' && isAcceptSeller) {
       const { action: sellerAction } = await req.json() // 'ACCEPT' or 'REJECT'
       
-      const newStatus = sellerAction === 'REJECT' ? 'seller_rejected' : 'seller_accepted'
+      const newStatus = sellerAction === 'REJECT' ? 'rejected' : 'accepted'
       
       const { data: order, error } = await supabaseClient
         .from('orders')
@@ -282,55 +411,15 @@ serve(async (req) => {
       let responseMessage = `Order ${sellerAction.toLowerCase()}ed`
 
       if (sellerAction === 'ACCEPT') {
-        // Trigger Rider Assignment logic
-        // Find an online rider
-        const { data: riders } = await supabaseClient
-          .from('rider_profiles')
-          .select('rider_id')
-          .eq('is_online', true)
-          .limit(1)
-
-        if (riders && riders.length > 0) {
-          const riderId = riders[0].rider_id
-          console.log(`[ASSIGNMENT] Found online rider: ${riderId} for order: ${orderId}`)
-          
-          const { error: assignError } = await supabaseClient.from('delivery_assignments').insert({
-            order_id: orderId,
-            rider_id: riderId,
-            status: 'assigned',
-            accept_deadline: new Date(Date.now() + 20 * 1000).toISOString()
-          })
-          
-          if (assignError) console.error('[ASSIGNMENT] Error inserting delivery_assignment:', assignError)
-
-          const { error: orderUpdateErr } = await supabaseClient.from('orders').update({ 
-            status: 'rider_assigned',
-            rider_id: riderId
-          }).eq('id', orderId)
-
-          if (orderUpdateErr) console.error('[ASSIGNMENT] Error updating order rider_id:', orderUpdateErr)
-          else {
-            console.log(`[ASSIGNMENT] Successfully assigned order ${orderId} to rider ${riderId}`)
-            const { data: assignedOrder } = await supabaseClient
-              .from('orders')
-              .select(orderSelectQuery)
-              .eq('id', orderId)
-              .single()
-            responseOrder = assignedOrder ?? responseOrder
-            responseMessage = 'Order accepted and rider assigned'
-          }
-
-          // Notify Rider
-          await sendPushNotification(
-            riderId,
-            'New Delivery Assignment',
-            'You have a new delivery request. Accept it within 20 seconds!',
-            { type: 'NEW_ORDER_ASSIGNMENT', orderId }
-          )
-        } else {
-          console.log(`[ASSIGNMENT] No online riders found for order: ${orderId}`)
-          responseMessage = 'Order accepted, but no rider is currently available'
-        }
+        await assignRider(orderId!)
+        
+        const { data: assignedOrder } = await supabaseClient
+          .from('orders')
+          .select(orderSelectQuery)
+          .eq('id', orderId)
+          .single()
+        responseOrder = assignedOrder ?? responseOrder
+        responseMessage = 'Order accepted and rider assignment triggered'
       }
 
       return new Response(JSON.stringify({ message: responseMessage, order: formatOrder(responseOrder) }), {
@@ -377,27 +466,34 @@ serve(async (req) => {
           console.log('[RIDER_ACTION] Successfully updated delivery_assignments')
         }
 
-        // Update orders table
-        const updateData: any = { 
-          status: riderStatus === 'ACCEPTED' ? 'accepted' : 'seller_accepted' 
-        }
+        const updateData: any = {}
         if (riderStatus === 'REJECTED') {
           updateData.rider_id = null // Clear rider if rejected
         }
 
-        const { data: updatedOrder, error: orderUpdateError } = await supabaseClient
-          .from('orders')
-          .update(updateData)
-          .eq('id', orderId)
-          .select()
-          .single()
+        let updatedOrder = null;
+        if (Object.keys(updateData).length > 0) {
+          const { data, error: orderUpdateError } = await supabaseClient
+            .from('orders')
+            .update(updateData)
+            .eq('id', orderId)
+            .select()
+            .single()
 
-        if (orderUpdateError) {
-          console.error('[RIDER_ACTION] Error updating order status:', orderUpdateError)
-          throw orderUpdateError
+          if (orderUpdateError) {
+            console.error('[RIDER_ACTION] Error updating order:', orderUpdateError)
+            throw orderUpdateError
+          }
+          updatedOrder = data;
+          console.log(`[RIDER_ACTION] Successfully updated order ${orderId}`)
+        } else {
+          const { data } = await supabaseClient.from('orders').select('*').eq('id', orderId).single()
+          updatedOrder = data;
         }
 
-        console.log(`[RIDER_ACTION] Successfully updated order ${orderId} to ${updateData.status}`)
+        if (riderStatus === 'REJECTED') {
+          await assignRider(orderId!)
+        }
 
         return new Response(JSON.stringify({ 
           message: `Order ${riderStatus.toLowerCase()}`, 
@@ -409,14 +505,19 @@ serve(async (req) => {
 
       const statusMap: Record<string, string> = {
         'PICKED_UP': 'picked',
-        'DELIVERED': 'delivered'
+        'PICKED': 'picked',
+        'picked': 'picked',
+        'DELIVERED': 'delivered',
+        'delivered': 'delivered'
       }
 
-      if (statusMap[riderStatus]) {
-        const assignmentUpdate: any = { status: statusMap[riderStatus] }
-        if (riderStatus === 'PICKED_UP') {
+      const normalizedStatus = statusMap[riderStatus] || statusMap[riderStatus?.toUpperCase()]
+
+      if (normalizedStatus) {
+        const assignmentUpdate: any = { status: normalizedStatus }
+        if (normalizedStatus === 'picked') {
           assignmentUpdate.picked_at = new Date().toISOString()
-        } else if (riderStatus === 'DELIVERED') {
+        } else if (normalizedStatus === 'delivered') {
           assignmentUpdate.delivered_at = new Date().toISOString()
         }
 
@@ -432,14 +533,14 @@ serve(async (req) => {
 
         const { data: order, error } = await supabaseClient
           .from('orders')
-          .update({ status: statusMap[riderStatus] })
+          .update({ status: normalizedStatus })
           .eq('id', orderId)
           .select()
           .single()
 
         if (error) throw error
 
-        return new Response(JSON.stringify({ message: `Order ${statusMap[riderStatus]}`, order: formatOrder(order) }), {
+        return new Response(JSON.stringify({ message: `Order ${normalizedStatus}`, order: formatOrder(order) }), {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         })
       }
@@ -461,6 +562,33 @@ serve(async (req) => {
         })
       }
 
+      if (role === 'RIDER') {
+        console.log('Fetching assignments for rider:', userId)
+        const { data: assignments, error = null } = await supabaseClient
+          .from('delivery_assignments')
+          .select('*, orders:orders(*, order_items(*, products(name)), customer:customer_id(full_name, phone), shops(id, name, coordinates))')
+          .eq('rider_id', userId)
+          .order('id', { ascending: false })
+
+        if (error) {
+          console.error('Error fetching rider assignments:', error)
+          throw error
+        }
+
+        // We need to format the nested order object inside each assignment using formatOrder
+        const formattedAssignments = (assignments || []).map((assignment: any) => {
+          return {
+            ...assignment,
+            status: (assignment.status || '').toUpperCase(),
+            orders: formatOrder(assignment.orders)
+          }
+        })
+
+        return new Response(JSON.stringify(formattedAssignments), {
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        })
+      }
+
       let query = supabaseClient.from('orders').select(orderSelectQuery)
       
       if (role === 'CUSTOMER') {
@@ -472,9 +600,6 @@ serve(async (req) => {
         } else {
           return new Response(JSON.stringify([]), { headers: corsHeaders })
         }
-      } else if (role === 'RIDER') {
-        console.log('Fetching orders for rider:', userId)
-        query = query.eq('rider_id', userId)
       }
 
       const { data: orders, error } = await query.order('created_at', { ascending: false })
@@ -497,7 +622,7 @@ serve(async (req) => {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     })
 
-  } catch (error) {
+  } catch (error: any) {
     return new Response(JSON.stringify({ error: error.message }), {
       status: 500,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },

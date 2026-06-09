@@ -76,14 +76,20 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
             const SizedBox(height: 32),
             ElevatedButton(
               onPressed: _isLoading ? null : () async {
+                if (_nameController.text.trim().isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Please enter your name')),
+                  );
+                  return;
+                }
                 if (_emailController.text.isNotEmpty && _passwordController.text.isNotEmpty) {
                   setState(() => _isLoading = true);
                   try {
                     await ref.read(authStateProvider.notifier).signUp(
-                      email: _emailController.text,
-                      password: _passwordController.text,
-                      name: _nameController.text,
-                      phone: _phoneController.text,
+                      email: _emailController.text.trim(),
+                      password: _passwordController.text.trim(),
+                      name: _nameController.text.trim(),
+                      phone: _phoneController.text.trim(),
                     );
                     if (mounted) {
                       context.go('/home');

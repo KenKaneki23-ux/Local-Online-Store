@@ -26,7 +26,9 @@ class LocationTrackerService {
         final position = await Geolocator.getCurrentPosition();
         final coordinates = '${position.latitude},${position.longitude}';
 
-        await _authRepo.updateStatus(isOnline: true, currentLocation: coordinates);
+        if (_timer == null || !_timer!.isActive) return; // Prevent race conditions
+
+        await _authRepo.updateStatus(currentLocation: coordinates);
         print('Location updated to backend: $coordinates');
       } catch (e) {
         print('Failed to send live location: $e');

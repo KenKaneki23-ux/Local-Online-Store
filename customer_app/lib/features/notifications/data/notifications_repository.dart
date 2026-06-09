@@ -8,7 +8,7 @@ class NotificationsRepository {
   NotificationsRepository(this._client);
 
   Future<List<AppNotification>> getNotifications() async {
-    final response = await _client.get('/api/notifications');
+    final response = await _client.get('/notifications');
     if (response.statusCode == 200) {
       final List<dynamic> data = jsonDecode(response.body);
       return data.map((e) => AppNotification.fromJson(e)).toList();
@@ -17,11 +17,11 @@ class NotificationsRepository {
   }
 
   Future<void> markAsRead(String notificationId) async {
-    await _client.put('/api/notifications/$notificationId/read', {});
+    await _client.put('/notifications/$notificationId/read', {});
   }
 
   Future<void> markAllAsRead() async {
-    await _client.put('/api/notifications/read-all', {});
+    await _client.put('/notifications/read-all', {});
   }
 }
 

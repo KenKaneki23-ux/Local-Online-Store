@@ -25,7 +25,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.two_wheeler, size: 64, color: Color(0xFF0D9488)),
+              const Icon(Icons.two_wheeler, size: 64, color: Colors.green),
               const SizedBox(height: 32),
               Text(
                 'Rider Portal',

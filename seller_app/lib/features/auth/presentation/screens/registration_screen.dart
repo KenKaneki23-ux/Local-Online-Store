@@ -175,16 +175,22 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
               onPressed: _isLoading
                   ? null
                   : () async {
+                      if (_shopNameController.text.trim().isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Please enter your Shop Name')),
+                        );
+                        return;
+                      }
                       if (_emailController.text.isNotEmpty &&
                           _passwordController.text.isNotEmpty) {
                         setState(() => _isLoading = true);
                         try {
                           await ref.read(authStateProvider.notifier).signUp(
-                                email: _emailController.text,
-                                password: _passwordController.text,
-                                shopName: _shopNameController.text,
-                                phone: _phoneController.text,
-                                address: _addressController.text,
+                                email: _emailController.text.trim(),
+                                password: _passwordController.text.trim(),
+                                shopName: _shopNameController.text.trim(),
+                                phone: _phoneController.text.trim(),
+                                address: _addressController.text.trim(),
                                 coordinates: _coordinates,
                               );
                           if (mounted) context.go('/home');

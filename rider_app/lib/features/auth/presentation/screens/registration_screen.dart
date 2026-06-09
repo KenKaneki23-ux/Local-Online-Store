@@ -30,7 +30,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Icon(Icons.delivery_dining, size: 64, color: Color(0xFF0D9488)),
+              const Icon(Icons.delivery_dining, size: 64, color: Colors.green),
               const SizedBox(height: 32),
               TextField(
                 controller: _nameController,
@@ -73,28 +73,45 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
               const SizedBox(height: 32),
               ElevatedButton(
                 onPressed: _isLoading ? null : () async {
-                  if (_emailController.text.isNotEmpty && _passwordController.text.isNotEmpty && _nameController.text.isNotEmpty) {
-                    setState(() => _isLoading = true);
-                    try {
-                      await ref.read(authStateProvider.notifier).signUp(
-                        email: _emailController.text,
-                        password: _passwordController.text,
-                        name: _nameController.text,
-                        phone: _phoneController.text,
-                        role: 'RIDER',
-                      );
-                      if (mounted) {
-                        context.go('/home');
-                      }
-                    } catch (e) {
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('Error: $e')),
-                        );
-                      }
-                    } finally {
-                      if (mounted) setState(() => _isLoading = false);
+                  if (_nameController.text.trim().isEmpty) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Please enter your Full Name')),
+                    );
+                    return;
+                  }
+                  if (_emailController.text.trim().isEmpty) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Please enter your Email')),
+                    );
+                    return;
+                  }
+                  if (_passwordController.text.trim().isEmpty) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Please enter your Password')),
+                    );
+                    return;
+                  }
+                  
+                  setState(() => _isLoading = true);
+                  try {
+                    await ref.read(authStateProvider.notifier).signUp(
+                      email: _emailController.text.trim(),
+                      password: _passwordController.text.trim(),
+                      name: _nameController.text.trim(),
+                      phone: _phoneController.text.trim(),
+                      role: 'RIDER',
+                    );
+                    if (mounted) {
+                      context.go('/home');
                     }
+                  } catch (e) {
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Error: $e')),
+                      );
+                    }
+                  } finally {
+                    if (mounted) setState(() => _isLoading = false);
                   }
                 },
                 child: _isLoading 

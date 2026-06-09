@@ -8,10 +8,13 @@ import '../../../../core/utils/currency.dart';
 class PaymentScreen extends ConsumerStatefulWidget {
   final double amount;
   final String deliveryAddress;
+  final String? deliveryCoordinates; // "lat,lng" from customer GPS, optional
+
   const PaymentScreen({
     super.key,
     required this.amount,
     required this.deliveryAddress,
+    this.deliveryCoordinates,
   });
 
   @override
@@ -38,11 +41,12 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
         'sellerId': item.product.shopId,
       }).toList();
 
-      // Place the order in the backend
+      // Place the order — include GPS coordinates if captured
       final orderId = await checkoutRepo.placeOrder(
         items: orderItems,
         totalAmount: widget.amount,
         deliveryAddress: widget.deliveryAddress,
+        deliveryCoordinates: widget.deliveryCoordinates,
       );
 
       if (mounted) {
@@ -87,6 +91,21 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyMedium,
             ),
+            // Show GPS confirmation badge if coordinates were captured
+            if (widget.deliveryCoordinates != null) ...[
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.gps_fixed, size: 14, color: Colors.green),
+                  const SizedBox(width: 4),
+                  Text(
+                    'GPS location captured',
+                    style: TextStyle(fontSize: 12, color: Colors.green.shade700),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: 16),
             const Text(
               'Review your order details before sending it to the store.',

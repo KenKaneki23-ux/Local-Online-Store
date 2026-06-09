@@ -47,6 +47,9 @@ class ApiClient {
       Uri.parse('$baseUrl$endpoint'),
       headers: headers,
     );
+    if (response.statusCode != 200) {
+      print('GET $endpoint failed: ${response.statusCode} - ${response.body}');
+    }
     return response;
   }
 

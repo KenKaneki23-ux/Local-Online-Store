@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class AppTheme {
-  static const primaryColor = Color(0xFF0D9488); // Teal
-  static const secondaryColor = Color(0xFF0F766E);
-  static const backgroundColor = Color(0xFFF8FAFC);
+  static const primaryColor = Color(0xFF15803D); // Green
+  static const secondaryColor = Color(0xFFEAB308); // Yellow
+  static const backgroundColor = Color(0xFFF0FDF4); // Premium light mint green
   static const surfaceColor = Colors.white;
   static const textPrimary = Color(0xFF0F172A);
   static const textSecondary = Color(0xFF64748B);
@@ -12,10 +12,13 @@ class AppTheme {
   static ThemeData get lightTheme {
     return ThemeData(
       useMaterial3: true,
+      scaffoldBackgroundColor: backgroundColor,
       colorScheme: ColorScheme.fromSeed(
         seedColor: primaryColor,
         brightness: Brightness.light,
         surface: surfaceColor,
+      ).copyWith(
+        secondary: secondaryColor,
       ),
       textTheme: GoogleFonts.outfitTextTheme().apply(
         bodyColor: textPrimary,

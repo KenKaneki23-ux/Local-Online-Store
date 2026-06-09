@@ -110,8 +110,13 @@ final GoRouter appRouter = GoRouter(
                             paymentDetails['amount'] as double? ?? 0.0;
                         final deliveryAddress =
                             paymentDetails['deliveryAddress'] as String? ?? '';
+                        final deliveryCoordinates =
+                            paymentDetails['deliveryCoordinates'] as String?;
                         return PaymentScreen(
-                            amount: amount, deliveryAddress: deliveryAddress);
+                          amount: amount,
+                          deliveryAddress: deliveryAddress,
+                          deliveryCoordinates: deliveryCoordinates,
+                        );
                       },
                     ),
                     GoRoute(

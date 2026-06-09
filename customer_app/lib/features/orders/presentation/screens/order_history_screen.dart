@@ -30,7 +30,7 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
     setState(() { _isLoading = true; _errorMessage = null; });
     try {
       final apiClient = ref.read(apiClientProvider);
-      final response = await apiClient.get('/api/orders');
+      final response = await apiClient.get('/orders');
       if (response.statusCode == 200) {
         final List<dynamic> data = jsonDecode(response.body);
         data.sort((a, b) {

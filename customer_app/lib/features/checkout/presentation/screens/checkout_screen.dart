@@ -21,11 +21,55 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   List<dynamic> _savedAddresses = [];
   bool _isLoadingAddresses = true;
   String? _addressError;
+  String? _deliveryCoordinates; // "lat,lng" captured from device GPS or saved address
+  String? _selectedSavedAddressText;
 
   @override
   void initState() {
     super.initState();
     _fetchAddresses();
+    _captureGpsCoordinates();
+    _addressController.addListener(_onAddressChanged);
+  }
+
+  void _onAddressChanged() {
+    if (_selectedSavedAddressText != null &&
+        _addressController.text != _selectedSavedAddressText) {
+      setState(() {
+        _selectedSavedAddressText = null;
+        _deliveryCoordinates = null; // Clear so the backend geocodes the typed address
+      });
+    }
+  }
+
+  /// Silently capture the device GPS in the background.
+  /// Stored in [_deliveryCoordinates] and sent with the order.
+  Future<void> _captureGpsCoordinates() async {
+    try {
+      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) return;
+
+      LocationPermission permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) return;
+
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
+      );
+      if (mounted) {
+        // Only override if they haven't selected a saved address yet
+        if (_selectedSavedAddressText == null) {
+          setState(() {
+            _deliveryCoordinates = '${position.latitude},${position.longitude}';
+          });
+        }
+      }
+    } catch (_) {
+      // GPS capture is best-effort — silently ignore failures
+    }
   }
 
   Future<void> _fetchAddresses() async {
@@ -35,7 +79,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     });
     try {
       final apiClient = ref.read(apiClientProvider);
-      final response = await apiClient.get('/api/addresses');
+      final response = await apiClient.get('/addresses');
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         if (mounted) setState(() { _savedAddresses = data; _isLoadingAddresses = false; });
@@ -49,6 +93,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
 
   @override
   void dispose() {
+    _addressController.removeListener(_onAddressChanged);
     _addressController.dispose();
     super.dispose();
   }
@@ -75,6 +120,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     context.push('/cart/checkout/payment', extra: {
       'amount': amountToPay,
       'deliveryAddress': address,
+      // Pass GPS coordinates if we captured them
+      if (_deliveryCoordinates != null) 'deliveryCoordinates': _deliveryCoordinates,
     });
   }
 
@@ -154,7 +201,22 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                   );
                 }).toList(),
                 onChanged: (value) {
-                  if (value != null) _addressController.text = value.toString();
+                  if (value != null) {
+                    final text = value.toString();
+                    _addressController.text = text;
+                    _selectedSavedAddressText = text;
+                    final selectedAddr = _savedAddresses.firstWhere(
+                      (addr) =>
+                          '${addr['street']}, ${addr['city']}, ${addr['state']} - ${addr['pincode']}' ==
+                          text,
+                      orElse: () => null,
+                    );
+                    if (selectedAddr != null) {
+                      setState(() {
+                        _deliveryCoordinates = selectedAddr['coordinates'];
+                      });
+                    }
+                  }
                 },
               ),
               const SizedBox(height: 16),

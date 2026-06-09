@@ -74,10 +74,11 @@ class AuthRepository {
     return data['profile'];
   }
 
-  Future<void> updateStatus({required bool isOnline, String? currentLocation}) async {
-    final body = <String, dynamic>{
-      'isOnline': isOnline,
-    };
+  Future<void> updateStatus({bool? isOnline, String? currentLocation}) async {
+    final body = <String, dynamic>{};
+    if (isOnline != null) {
+      body['isOnline'] = isOnline;
+    }
     if (currentLocation != null) {
       body['currentLocation'] = currentLocation;
     }

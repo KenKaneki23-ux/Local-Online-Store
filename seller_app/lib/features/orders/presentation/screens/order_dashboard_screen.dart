@@ -70,11 +70,11 @@ class OrderCard extends ConsumerWidget {
     if (s.contains('PENDING')) return Colors.orange;
     if (s.contains('ACCEPTED') && s.contains('SELLER')) return Colors.blue;
     if (s.contains('REJECTED')) return Colors.red;
-    if (s == 'RIDER_ASSIGNED') return Colors.amber;
+    if (s == 'RIDER_ASSIGNED' || s == 'ASSIGNED_TO_RIDER') return Colors.amber;
     if (s == 'ACCEPTED') return Colors.teal;
-    if (s == 'PICKED' || s == 'IN_TRANSIT') return Colors.indigo;
+    if (s == 'PICKED' || s == 'IN_TRANSIT' || s == 'PICKED_UP') return Colors.indigo;
     if (s == 'DELIVERED') return Colors.green;
-    if (s.contains('READY')) return Colors.purple;
+    if (s.contains('READY') || s.contains('PREPARED')) return Colors.purple;
     return Colors.grey;
   }
 

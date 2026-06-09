@@ -1,6 +1,7 @@
 const express = require('express');
 const { requireAuth } = require('../middleware/authMiddleware');
 const supabase = require('../lib/supabase');
+const { geocodeAddress } = require('../lib/geocodingService');
 
 const router = express.Router();
 
@@ -90,19 +91,36 @@ router.post('/', requireAuth, async (req, res) => {
     const { id, role } = req.user;
     if (role !== 'customer') return res.status(403).json({ error: 'Only customers can place orders' });
 
-    const { items, totalAmount, deliveryAddress, shopId } = req.body;
+    const { items, totalAmount, deliveryAddress, shopId, deliveryCoordinates } = req.body;
     if (!items || items.length === 0) return res.status(400).json({ error: 'Order must contain items' });
+
+    // Build the order insert payload
+    const orderPayload = {
+      customer_id: id,
+      shop_id: shopId,
+      status: 'pending',
+      total_amount: totalAmount,
+      delivery_address: deliveryAddress,
+      payment_status: 'pending',
+    };
+
+    // If the customer sent GPS coordinates, store them as a PostGIS geography point
+    // Format expected: "lat,lng" string (e.g. "12.9716,77.5946")
+    if (deliveryCoordinates) {
+      const parts = deliveryCoordinates.split(',');
+      if (parts.length === 2) {
+        const lat = parseFloat(parts[0]);
+        const lng = parseFloat(parts[1]);
+        if (!isNaN(lat) && !isNaN(lng)) {
+          // PostGIS geography point: ST_MakePoint(lng, lat)
+          orderPayload.delivery_location = `POINT(${lng} ${lat})`;
+        }
+      }
+    }
 
     const { data: order, error: orderError } = await supabase
       .from('orders')
-      .insert({
-        customer_id: id,
-        shop_id: shopId,
-        status: 'pending',
-        total_amount: totalAmount,
-        delivery_address: deliveryAddress,
-        payment_status: 'pending',
-      })
+      .insert(orderPayload)
       .select()
       .single();
 
@@ -304,7 +322,69 @@ router.get('/', requireAuth, async (req, res) => {
         .eq('rider_id', id)
         .order('created_at', { ascending: false });
       if (error) throw error;
-      return res.json(data);
+
+      // Collect unique shop_id values from nested orders (Requirement 3.1)
+      const shopIds = [...new Set(
+        (data || [])
+          .map(a => a.orders?.shop_id)
+          .filter(Boolean)
+      )];
+
+      // Batch-fetch shops to get coordinates (Requirement 3.1, 3.3, 3.4)
+      let shopCoordinatesMap = {};
+      if (shopIds.length > 0) {
+        const { data: shops } = await supabase
+          .from('shops')
+          .select('id, coordinates')
+          .in('id', shopIds);
+        for (const shop of (shops || [])) {
+          shopCoordinatesMap[shop.id] = shop.coordinates || null;
+        }
+      }
+
+      // Geocode all delivery addresses in parallel (Requirement 3.2, 3.3, 3.5)
+      const enrichedData = await Promise.all(
+        (data || []).map(async (assignment) => {
+          if (!assignment.orders) return assignment;
+
+          const order = assignment.orders;
+          const shopCoordinates = shopCoordinatesMap[order.shop_id] ?? null;
+
+          // Prefer stored delivery_location (GPS from customer app) over Nominatim geocoding
+          let deliveryCoordinates = null;
+          if (order.delivery_location) {
+            // PostGIS returns geography as GeoJSON or WKT — extract lat/lng
+            // Supabase returns geography as a GeoJSON string: {"type":"Point","coordinates":[lng,lat]}
+            try {
+              const geo = typeof order.delivery_location === 'string'
+                ? JSON.parse(order.delivery_location)
+                : order.delivery_location;
+              if (geo?.coordinates?.length === 2) {
+                const [lng, lat] = geo.coordinates;
+                deliveryCoordinates = `${lat},${lng}`;
+              }
+            } catch (_) {
+              // Fall through to geocoding
+            }
+          }
+
+          // Fall back to Nominatim geocoding if no stored GPS coordinates
+          if (!deliveryCoordinates && order.delivery_address) {
+            deliveryCoordinates = await geocodeAddress(order.delivery_address);
+          }
+
+          return {
+            ...assignment,
+            orders: {
+              ...order,
+              shopCoordinates,
+              deliveryCoordinates,
+            },
+          };
+        })
+      );
+
+      return res.json(enrichedData);
     }
 
     res.status(403).json({ error: 'Unknown role' });

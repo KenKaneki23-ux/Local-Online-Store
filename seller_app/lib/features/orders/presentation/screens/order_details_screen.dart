@@ -10,6 +10,7 @@ const _timerStatuses = {
   'SELLER_ACCEPTED',
   'ACCEPTED_BY_SELLER',
   'RIDER_ASSIGNED',
+  'ASSIGNED_TO_RIDER',
   'ACCEPTED',
 };
 
