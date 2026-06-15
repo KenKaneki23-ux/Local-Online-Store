@@ -63,16 +63,8 @@ serve(async (req) => {
 
       // Map Supabase fields and fetch categories
       const shops = await Promise.all(data.map(async (shop: any) => {
-        const { data: products } = await supabaseClient
-          .from('products')
-          .select('category')
-          .eq('seller_id', shop.seller_id)
-          .eq('is_available', true)
-
-        const categories = [...new Set([
-          shop.description,
-          ...(products || []).map((p: any) => p.category)
-        ].filter(Boolean))]
+        // We only use the main shop category, ignoring product categories for now
+        const categories = shop.description ? [shop.description] : [];
 
         return {
           shopId: shop.id,
