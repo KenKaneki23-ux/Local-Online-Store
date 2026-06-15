@@ -80,7 +80,7 @@ class OrderDetailsScreen extends ConsumerWidget {
                           child: Text(item.productName ?? 'Product',
                               style: const TextStyle(fontSize: 16))),
                       Text(
-                          '\$${(item.finalPrice * item.quantity).toStringAsFixed(2)}',
+                          '₹${(item.finalPrice * item.quantity).toStringAsFixed(2)}',
                           style: const TextStyle(fontWeight: FontWeight.w500)),
                     ],
                   ),
@@ -92,7 +92,7 @@ class OrderDetailsScreen extends ConsumerWidget {
                 const Text('Total Amount',
                     style:
                         TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                Text('\$${order.totalAmount.toStringAsFixed(2)}',
+                Text('₹${order.totalAmount.toStringAsFixed(2)}',
                     style: const TextStyle(
                         fontSize: 22,
                         fontWeight: FontWeight.bold,

@@ -49,6 +49,7 @@ serve(async (req) => {
         .select(`
           id,
           name,
+          description,
           address,
           coordinates,
           logo_url,
@@ -68,7 +69,10 @@ serve(async (req) => {
           .eq('seller_id', shop.seller_id)
           .eq('is_available', true)
 
-        const categories = [...new Set((products || []).map((p: any) => p.category).filter(Boolean))]
+        const categories = [...new Set([
+          shop.description,
+          ...(products || []).map((p: any) => p.category)
+        ].filter(Boolean))]
 
         return {
           shopId: shop.id,

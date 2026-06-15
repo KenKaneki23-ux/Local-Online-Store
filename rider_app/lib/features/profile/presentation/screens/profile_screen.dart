@@ -173,7 +173,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           ),
                           title: Text('Order #100${index + 1}'),
                           subtitle: const Text('Delivered successfully'),
-                          trailing: const Text('+\$5.50', style: TextStyle(color: Colors.green, fontWeight: FontWeight.bold)),
+                          trailing: const Text('+₹5.50', style: TextStyle(color: Colors.green, fontWeight: FontWeight.bold)),
                         );
                       },
                     );

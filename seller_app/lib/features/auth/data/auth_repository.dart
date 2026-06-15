@@ -19,6 +19,7 @@ class AuthRepository {
     required String shopName,
     required String phone,
     required String address,
+    required String category,
     String? coordinates,
   }) async {
     final response = await _apiClient.post('/auth/signup', {
@@ -28,6 +29,7 @@ class AuthRepository {
       'shopName': shopName,
       'phone': phone,
       'address': address,
+      'category': category,
       if (coordinates != null) 'coordinates': coordinates,
     });
 

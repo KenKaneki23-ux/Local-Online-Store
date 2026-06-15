@@ -65,7 +65,7 @@ serve(async (req) => {
     const path = url.pathname.split('/').pop()
 
     if (path === 'signup') {
-      const { email, password, role, full_name, name, phone, shopName, address, coordinates } = await req.json()
+      const { email, password, role, full_name, name, phone, shopName, address, coordinates, category } = await req.json()
 
       if (!email || !password || !role) {
         return new Response(JSON.stringify({ error: 'Email, password and role are required' }), {
@@ -110,6 +110,7 @@ serve(async (req) => {
           name: shopName || 'My Shop',
           address: address || '',
           coordinates: coordinates || null,
+          description: category || null,
         })
       } else if (role === 'RIDER') {
         await supabaseClient.from('rider_profiles').insert({
@@ -132,7 +133,8 @@ serve(async (req) => {
           coordinates: shop?.coordinates,
           bankName: shop?.bank_account,
           accountNumber: shop?.account_number,
-          accountHolderName: shop?.bank_holder_name
+          accountHolderName: shop?.bank_holder_name,
+          category: shop?.description
         }
       } else if (role === 'RIDER') {
         const { data: rider } = await supabaseClient.from('rider_profiles').select('id').eq('rider_id', newUser.id).single()
@@ -189,6 +191,7 @@ serve(async (req) => {
           responseProfile.bankName = shop.bank_account
           responseProfile.accountNumber = shop.account_number
           responseProfile.accountHolderName = shop.bank_holder_name
+          responseProfile.category = shop.description
         }
       } else if (user.role.toUpperCase() === 'RIDER') {
         const { data: rider } = await supabaseClient.from('rider_profiles').select('id').eq('rider_id', user.id).single()
@@ -235,6 +238,7 @@ serve(async (req) => {
           responseProfile.bankName = shop.bank_account
           responseProfile.accountNumber = shop.account_number
           responseProfile.accountHolderName = shop.bank_holder_name
+          responseProfile.category = shop.description
         }
       } else if (user.role.toUpperCase() === 'RIDER') {
         const { data: rider } = await supabaseClient.from('rider_profiles').select('*').eq('rider_id', user.id).single()

@@ -21,6 +21,7 @@ class AuthNotifier extends Notifier<bool> {
     required String shopName,
     required String phone,
     required String address,
+    required String category,
     String? coordinates,
   }) async {
     final repo = ref.read(authRepositoryProvider);
@@ -30,6 +31,7 @@ class AuthNotifier extends Notifier<bool> {
       shopName: shopName,
       phone: phone,
       address: address,
+      category: category,
       coordinates: coordinates,
     );
     state = true;

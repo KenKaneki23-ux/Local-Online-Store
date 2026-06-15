@@ -110,7 +110,7 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
                 controller: _priceController,
                 keyboardType: TextInputType.number,
                 decoration: InputDecoration(
-                  labelText: 'Price (\$)',
+                  labelText: 'Price (₹)',
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                 ),
                 validator: (value) {

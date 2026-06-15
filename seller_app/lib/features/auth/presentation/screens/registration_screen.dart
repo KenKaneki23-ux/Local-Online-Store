@@ -20,6 +20,8 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
   bool _isLoading = false;
   bool _isLocating = false;
   String? _coordinates;
+  final List<String> _categories = const ['Groceries', 'Electronics', 'Clothing', 'Pharmacy'];
+  String _selectedCategory = 'Groceries';
 
   @override
   void dispose() {
@@ -161,6 +163,28 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
               ),
             ],
             const SizedBox(height: 16),
+            DropdownButtonFormField<String>(
+              initialValue: _selectedCategory,
+              decoration: InputDecoration(
+                labelText: 'Shop Category',
+                prefixIcon: const Icon(Icons.category_outlined),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              items: _categories.map((String cat) {
+                return DropdownMenuItem<String>(
+                  value: cat,
+                  child: Text(cat),
+                );
+              }).toList(),
+              onChanged: (String? newValue) {
+                if (newValue != null) {
+                  setState(() {
+                    _selectedCategory = newValue;
+                  });
+                }
+              },
+            ),
+            const SizedBox(height: 16),
             TextField(
               controller: _passwordController,
               obscureText: true,
@@ -191,6 +215,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                                 shopName: _shopNameController.text.trim(),
                                 phone: _phoneController.text.trim(),
                                 address: _addressController.text.trim(),
+                                category: _selectedCategory,
                                 coordinates: _coordinates,
                               );
                           if (mounted) context.go('/home');

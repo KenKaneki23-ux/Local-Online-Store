@@ -154,7 +154,7 @@ class OrderCard extends ConsumerWidget {
                     Text('${item.quantity}x ', style: const TextStyle(fontWeight: FontWeight.bold)),
                     Text(item.productName ?? 'Product'),
                     const Spacer(),
-                    Text('\$${item.finalPrice.toStringAsFixed(2)}'),
+                    Text('₹${item.finalPrice.toStringAsFixed(2)}'),
                   ],
                 ),
               )),
@@ -164,7 +164,7 @@ class OrderCard extends ConsumerWidget {
                 children: [
                   const Text('Total Amount', style: TextStyle(fontWeight: FontWeight.bold)),
                   Text(
-                    '\$${order.totalAmount.toStringAsFixed(2)}',
+                    '₹${order.totalAmount.toStringAsFixed(2)}',
                     style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Colors.indigo),
                   ),
                 ],
