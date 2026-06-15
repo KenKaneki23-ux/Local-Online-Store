@@ -164,7 +164,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
             ],
             const SizedBox(height: 16),
             DropdownButtonFormField<String>(
-              initialValue: _selectedCategory,
+              value: _selectedCategory,
               decoration: InputDecoration(
                 labelText: 'Shop Category',
                 prefixIcon: const Icon(Icons.category_outlined),

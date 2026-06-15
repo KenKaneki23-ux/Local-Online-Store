@@ -110,6 +110,7 @@ serve(async (req) => {
           name: shopName || 'My Shop',
           address: address || '',
           coordinates: coordinates || null,
+          category: category || null,
           description: category || null,
         })
       } else if (role === 'RIDER') {

@@ -50,6 +50,7 @@ serve(async (req) => {
           id,
           name,
           description,
+          category,
           address,
           coordinates,
           logo_url,
@@ -70,7 +71,7 @@ serve(async (req) => {
           .eq('is_available', true)
 
         const categories = [...new Set([
-          shop.description,
+          shop.category || shop.description,
           ...(products || []).map((p: any) => p.category)
         ].filter(Boolean))]
 
